@@ -21,6 +21,7 @@ const repository=owner+'/'+name
 const remote='https://github.com/'+repository+'.git'
 const gitApi='https://api.github.com'
 const pages='https://'+owner+'.github.io/'+name+'/'
+const homepage='https://gridwise-rag.vercel.app/'
 
 function git(args,input,optional=false){
   const result=spawnSync(gitExe,args,{encoding:'utf8',env:gitEnv,input,windowsHide:true})
@@ -60,9 +61,9 @@ async function publishGithub(account){
   const result=git(['credential','fill'],'protocol=https\nhost=github.com\nusername='+owner+'\n\n')
   const key=result.match(/^password=([^\r\n]+)$/m)?.[1]
   if(!key)throw Error('Sign in to GitHub with Git Credential Manager.')
-  async function api(path,params,allowMissing=false){
+  async function api(path,params,allowMissing=false,method=params?'POST':'GET'){
     const response=await fetch(gitApi+path,{
-      method:params?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(20000),
+      method,redirect:'error',signal:AbortSignal.timeout(20000),
       headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json','Content-Type':'application/json','User-Agent':'Gridwise-Publish'},
       body:params?JSON.stringify(params):undefined
     })
@@ -88,6 +89,11 @@ async function publishGithub(account){
   const sha=git(['rev-parse','HEAD'])
   if(git(['ls-remote','origin','refs/heads/main']).split(/\s/)[0]!==sha)throw Error('Could not verify the pushed commit.')
   console.log('GitHub verified: '+repo.html_url)
+  if(repo.homepage!==homepage){
+    repo=await api(path,{homepage},false,'PATCH')
+    if(repo.homepage!==homepage)throw Error('GitHub did not confirm the repository website.')
+  }
+  console.log('GitHub About website verified: '+repo.homepage)
   return async ()=>{
     let site=await api(path+'/pages',undefined,true)
     if(!site)site=await api(path+'/pages',{source:{branch:'main',path:'/docs'}})
@@ -143,6 +149,7 @@ async function main(){
   console.log('Target: '+repository)
   const report=(host,error)=>{console.error(host+' — '+error.message);process.exitCode=1}
   const enablePages=await publishGithub(account).catch(e=>report('GitHub',e))
+  if(process.argv.includes('--github-only'))return
   await Promise.all([
     publishVercel(account).catch(e=>report('Vercel',e)),
     enablePages?.().catch(e=>report('GitHub Pages',e))

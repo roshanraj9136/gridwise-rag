@@ -1,5 +1,7 @@
 # Gridwise
 
+**[Open Gridwise on Vercel](https://gridwise-rag.vercel.app/)**
+
 Gridwise is a retrieval-augmented question answering app for building energy data. It searches meter reports, maintenance logs, solar records and HVAC policies, then shows the passages behind each answer.
 
 The app includes four fictional Lakeview Campus documents. Users can add TXT, Markdown, CSV and text-based PDF files, restrict a search to selected sources and inspect retrieval scores.
