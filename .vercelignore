@@ -1,0 +1,10 @@
+node_modules/
+.qa/
+.venv/
+.env*
+*.log
+*.cmd
+tests/
+tools/
+README.md
+.git/
