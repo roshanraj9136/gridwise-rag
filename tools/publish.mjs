@@ -4,6 +4,17 @@ import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
 
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
+// The Windows checkout can belong to the account that created the project.
+// Limit trust to this checkout and to Git processes started by this publisher.
+const configIndex=Number(process.env.GIT_CONFIG_COUNT||0)
+const gitEnv={
+  ...process.env,
+  GIT_CONFIG_COUNT:String(configIndex+1),
+  ['GIT_CONFIG_KEY_'+configIndex]:'safe.directory',
+  ['GIT_CONFIG_VALUE_'+configIndex]:process.cwd().replaceAll('\\','/')
+}
+const gitExe=process.platform==='win32'&&existsSync('C:/Program Files/Git/cmd/git.exe')
+  ?'C:/Program Files/Git/cmd/git.exe':'git'
 const owner='roshanraj9136'
 const name='gridwise-rag'
 const repository=owner+'/'+name
@@ -12,8 +23,13 @@ const gitApi='https://api.github.com'
 const pages='https://'+owner+'.github.io/'+name+'/'
 
 function git(args,input,optional=false){
-  const result=spawnSync('git',args,{encoding:'utf8',input,windowsHide:true})
-  if(result.status!==0&&!optional)throw Error('Git could not complete '+args[0]+'. Check your GitHub sign-in in Git Credential Manager.')
+  const result=spawnSync(gitExe,args,{encoding:'utf8',env:gitEnv,input,windowsHide:true})
+  if(result.error)throw Error('Could not start Git: '+result.error.message)
+  if(result.status!==0&&!optional){
+    if(args[0]==='credential')throw Error('Git Credential Manager could not sign in to GitHub as '+owner+'.')
+    const detail=result.stderr?.trim()||'exit code '+result.status
+    throw Error('git '+args[0]+' failed: '+detail)
+  }
   return result.stdout?.trim()||''
 }
 
@@ -67,7 +83,7 @@ async function publishGithub(account){
   if(repo.owner.id!==user.id||repo.private||repo.clone_url.toLowerCase()!==remote)throw Error('Unexpected repository owner, visibility or URL.')
   if(!origin)git(['remote','add','origin',remote])
   if(git(['remote','get-url','--push','origin'])!==remote)throw Error('Unexpected Git push URL.')
-  const push=spawnSync('git',['push','--set-upstream','origin','main'],{stdio:'inherit',windowsHide:true})
+  const push=spawnSync(gitExe,['push','--set-upstream','origin','main'],{env:gitEnv,stdio:'inherit',windowsHide:true})
   if(push.status!==0)throw Error('Push failed. No branch was force-updated.')
   const sha=git(['rev-parse','HEAD'])
   if(git(['ls-remote','origin','refs/heads/main']).split(/\s/)[0]!==sha)throw Error('Could not verify the pushed commit.')
@@ -86,7 +102,7 @@ function vercel(args){
   const windows=process.platform==='win32'
   const result=spawnSync(windows?'vercel.cmd':'vercel',args,{
     shell:windows,encoding:'utf8',windowsHide:true,stdio:['inherit','pipe','inherit'],
-    env:{...process.env,VERCEL_TELEMETRY_DISABLED:'1'}
+    env:{...gitEnv,VERCEL_TELEMETRY_DISABLED:'1'}
   })
   if(result.status!==0)throw Error('Vercel CLI failed. Check that Vercel is installed and signed in.')
   const data=JSON.parse(result.stdout)
@@ -118,8 +134,11 @@ async function publishVercel(account){
 }
 
 async function main(){
-  if(git(['branch','--show-current'])!=='main'||git(['status','--porcelain']))throw Error('Publish from a clean main branch.')
-  const account=git(['config','--get','user.email']).toLowerCase()
+  const branch=git(['branch','--show-current'])
+  if(branch!=='main')throw Error('Expected branch main, found '+(branch||'a detached HEAD')+'.')
+  const changes=git(['status','--porcelain'])
+  if(changes)throw Error('Uncommitted changes in the project:\n'+changes)
+  const account=git(['config','--get','user.email'],undefined,true).toLowerCase()
   if(!account)throw Error('Configure your Git account before publishing.')
   console.log('Target: '+repository)
   const report=(host,error)=>{console.error(host+' — '+error.message);process.exitCode=1}
