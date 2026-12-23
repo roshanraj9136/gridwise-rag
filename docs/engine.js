@@ -1,4 +1,5 @@
 import {expand, indexDocs, prompt, rank, supported} from './rag.js'
+import {quickAnswer} from './assistant.js'
 
 export const modes = {local:'Local Qwen', browser:'Browser Qwen', extract:'Source excerpts'}
 export async function detect(){
@@ -31,6 +32,8 @@ async function browserRun(task,data,progress,signal){
 export async function ask({question, previous, docs, mode, progress, signal}){
   const start=performance.now()
   const duration=()=>Math.round(performance.now()-start)
+  const quick=quickAnswer(question,previous,docs)
+  if(quick)return {...quick,query:question,elapsed:duration()}
   const query=expand(question,previous)
   const chunks=indexDocs(docs)
   const call=async(task,data)=>{
@@ -47,7 +50,7 @@ export async function ask({question, previous, docs, mode, progress, signal}){
   }
   const sources=rank(chunks,query,vectors).map(({name,title,doc,text,lexical,cosine,score})=>({name,title,doc,text,lexical,cosine,score}))
   const trace={query,sources,warning,count:chunks.length,search:duration(),hybrid:!!vectors}
-  if(!sources.length) return {...trace,kind:'empty',text:'I couldn’t find enough evidence in the selected sources. Try a question about the campus or add a document that covers this topic.',elapsed:duration()}
+  if(!sources.length) return {...trace,kind:'empty',text:'I couldn’t find enough evidence in '+(docs.length===1?docs[0].name:'the '+docs.length+' selected documents')+'. '+(docs.some(d=>d.user)?'Try a phrase from your document or check which sources are selected.':'Try a question below or add a file that covers this topic.'),elapsed:duration()}
   if(mode!=='extract' && vectors){
     progress('Writing an answer with Qwen…')
     try{

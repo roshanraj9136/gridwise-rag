@@ -27,20 +27,19 @@
   <header>
     <button class="plain" id="toggle" aria-controls="sidebar" aria-label="Toggle sidebar" data-icon="panel"></button>
     <span class="divider"></span><strong>Energy assistant</strong>
-    <button class="plain" id="guide" data-icon="book">How it works</button>
+    <button class="plain" id="calculator" data-icon="bolt">Savings calculator</button>
+    <button class="plain" id="guide" aria-label="How it works" data-icon="book"><span>How it works</span></button>
   </header>
   <div id="scroll">
     <div id="welcome" class="column">
       <img src="./campus.svg" alt="" class="illustration">
       <h1>Ask about your energy data</h1>
-      <p>Get answers from your documents, with sources you can check.</p>
+      <p>Compare campus bills, explore solar savings or ask about your own files.</p>
     </div>
     <div id="messages" class="column" role="log" aria-live="polite"></div>
     <div id="home"></div>
     <section id="suggestions" class="column" aria-label="Suggested questions">
-      <button data-icon="pulse">What caused the overnight power spike?</button>
-      <button data-icon="sun">How much did solar save in June?</button>
-      <button data-icon="clock">What is the HVAC schedule?</button>
+
     </section>
   </div>
   <div id="bottom"></div>

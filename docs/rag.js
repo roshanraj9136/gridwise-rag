@@ -1,5 +1,9 @@
 const stop = new Set(('previous topic a about above after all an and any are as at be been but by can could did do does for from get had has have how i if in into is it its just me more much my of on or our please show so some tell than that the their them then there these they this to us was were what when where which who why will with would you your s t during explain give data report campus lakeview').split(' '))
 const variants = {
+  bills:'bill', billings:'bill', pricing:'price', rates:'price', paid:'pay', billed:'bill', charges:'charge', setpoints:'setpoint',
+  cutting:'reduce', cut:'reduce', lower:'reduce', reducing:'reduce', decrease:'reduce', minimise:'reduce', minimize:'reduce',
+  repairs:'fix', repair:'fix', units:'kwh', unit:'kwh', lights:'lighting', expenses:'price', tips:'save',
+  aircon:'ac', temp:'setpoint', acs:'ac', most:'largest', biggest:'largest',
   jumped:'spike', jump:'spike', increased:'spike', increase:'spike', rise:'spike', rose:'spike', spiked:'spike', surge:'spike',
   night:'overnight', nighttime:'overnight', power:'electricity', electric:'electricity', energy:'electricity',
   used:'consumption', usage:'consumption', use:'consumption', consumed:'consumption', consume:'consumption',
@@ -8,7 +12,8 @@ const variants = {
   cause:'cause', caused:'cause', causes:'cause', reason:'cause', hours:'hour', weekends:'weekend', panels:'panel', alerts:'alert', triggers:'trigger', overrides:'override', temperatures:'setpoint', temperature:'setpoint', weekdays:'weekday', runs:'run', running:'run', times:'schedule', timing:'schedule', timings:'schedule', time:'schedule'
 }
 function terms(s){
-  return (s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.has(x)).map(x=>variants[x]||x)
+  const normalized=s.toLowerCase().replace(/\b(meaning of|definition of|what does|stand for|mean|whats|please)\b/g,' ')
+  return (normalized.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.has(x)).map(x=>Object.hasOwn(variants,x)?variants[x]:x)
 }
 export function chunkText(raw){
   const result = []
@@ -29,7 +34,7 @@ export function indexDocs(docs){
     const tokens = terms(title+' '+input)
     const freq = new Map()
     for(const token of tokens) freq.set(token,1+(freq.get(token)||0))
-    return {id:doc.id+'-'+i,doc:doc.id,name:doc.name,title,text,input,freq,len:tokens.length}
+    return {id:doc.id+'-'+i,doc:doc.id,name:doc.name,title,text,input,freq,len:tokens.length,titleTerms:new Set(terms(title))}
   }))
 }
 export function expand(question, previous){
@@ -44,7 +49,8 @@ export function rank(chunks, query, vectors=null){
   const q = [...new Set(terms(query))]
   if(!chunks.length||!q.length) return []
   const n=chunks.length, avg=chunks.reduce((s,c)=>s+c.len,0)/n
-  const current=terms(query.split(' (previous topic:')[0])
+  const current=[...new Set(terms(query.split(' (previous topic:')[0]))]
+  const anchor=current.filter(t=>chunks.some(c=>c.freq.has(t)))
   const idf=q.map(t=>{
     const df=chunks.filter(c=>c.freq.has(t)).length
     return Math.log(1+(n-df+0.5)/(df+0.5)) * (current.includes(t)?1:0.24)
@@ -57,13 +63,18 @@ export function rank(chunks, query, vectors=null){
       if(f)hits++
       raw+=idf[j]*f*2.2/(f+1.2*(0.25+0.75*c.len/avg))
     })
-    const lexical=Math.min(1,raw/(1.45*total))
+    const titleHits=current.filter(t=>c.titleTerms.has(t)).length
+    const exactTitle=titleHits===current.length&&titleHits===c.titleTerms.size&&titleHits>0
+    const titleBonus=0.13*titleHits/Math.max(1,current.length)
+    const currentMatch=!anchor.length||anchor.some(t=>c.freq.has(t))
+    const lexical=exactTitle?1:Math.min(0.96,raw/(1.72*total)+titleBonus)*(currentMatch?1:0.36)
     const cosine=vectors?dot(vectors[0],vectors[i+1]):null
     const score=vectors?0.48*lexical+0.52*Math.max(0,cosine):lexical
     return {...c,lexical,cosine,score,hits}
   }).sort((a,b)=>b.score-a.score)
   const best=results[0]
-  const enough=best.hits>=Math.max(1,Math.ceil(q.length*0.36)) && best.lexical>=0.16
+  const enough=best.hits>=Math.max(1,Math.ceil(q.length*0.4)) && best.lexical>=0.16 &&
+    (current.length!==2||anchor.length!==1||best.lexical>=0.36)
   if(!enough && !(best.cosine>=0.55 && (best.hits>0 || best.cosine>=0.68))) return []
   return results.filter(x=>x.score>=best.score*0.76 && (x.hits || x.cosine>=0.5)).slice(0,3)
 }
