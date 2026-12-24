@@ -1,5 +1,7 @@
 import {expand, indexDocs, prompt, rank, supported} from './rag.js'
 import {quickAnswer} from './assistant.js'
+import {monthsIn} from './energy.js'
+import {yearsIn} from './evidence.js'
 
 export const modes = {local:'Local Qwen', browser:'Browser Qwen', extract:'Source excerpts'}
 export async function detect(){
@@ -50,17 +52,27 @@ export async function ask({question, previous, docs, mode, progress, signal}){
   }
   const sources=rank(chunks,query,vectors).map(({name,title,doc,text,lexical,cosine,score})=>({name,title,doc,text,lexical,cosine,score}))
   const trace={query,sources,warning,count:chunks.length,search:duration(),hybrid:!!vectors}
-  if(!sources.length) return {...trace,kind:'empty',text:'I couldn’t find enough evidence in '+(docs.length===1?docs[0].name:'the '+docs.length+' selected documents')+'. '+(docs.some(d=>d.user)?'Try a phrase from your document or check which sources are selected.':'Try a question below or add a file that covers this topic.'),elapsed:duration()}
+  if(!sources.length){
+    const dates=monthsIn(question).map(m=>m[0].toUpperCase()+m.slice(1))
+    const scope=docs.length===1?docs[0].name:'the '+docs.length+' selected documents'
+    const period=dates.length?' for '+[dates.join(' and '),...yearsIn(question)].join(' '):''
+    const tip=dates.length?'Select or add a record that covers the requested period.':
+      docs.some(d=>d.user)?'Try a phrase from your document or check which sources are selected.':'Try a question below or add a file that covers this topic.'
+    return {...trace,kind:'empty',text:'I couldn’t find enough evidence'+period+' in '+scope+'. '+tip,elapsed:duration()}
+  }
   if(mode!=='extract' && vectors){
     progress('Writing an answer with Qwen…')
     try{
       const {text}=await call('generate',prompt(query,sources))
-      if(supported(text,sources)) return {...trace,kind:'ai',text,elapsed:duration()}
+      if(supported(text,sources,question)) return {...trace,kind:'ai',text,elapsed:duration()}
       warning='The generated answer failed an evidence check. Showing the original text.'
     }catch(e){
       if(signal.aborted) throw e
       warning='Qwen was unavailable. Showing the original text.'
     }
   }
-  return {...trace,kind:'extract',text:sources[0].text,warning,elapsed:duration()}
+  const text=monthsIn(question).length>1&&sources.length>1
+    ? sources.map((s,i)=>'['+(i+1)+'] '+s.text).join('\n\n')
+    : sources[0].text
+  return {...trace,kind:'extract',text,warning,elapsed:duration()}
 }

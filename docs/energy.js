@@ -39,14 +39,27 @@ function identify(text){
   if(/\b(power|electricity|energy|consum\w+|usage|used?|units?|kwh)\b/.test(text))return 'usage'
   return null
 }
-const monthOf=t=>months.findIndex(m=>m.toLowerCase()===t||m.slice(0,3).toLowerCase()===t)
+// The meter lookup and document search must interpret the same dates.
+const aliases=new Map(months.flatMap(m=>[m,m.slice(0,3)].map(s=>[s.toLowerCase(),m.toLowerCase()])))
+aliases.set('sept','september')
+export function normalizeMonths(text){
+  return text.toLowerCase()
+    .replace(/\b(what|why|how|who|where|when)\s+may\s+/g,'$1 ')
+    .replace(/\bmay\s+(?=(?:i|we|you|it|be|have)\b)/g,'')
+    .replace(/\b([a-z]+)\b(?:['’]s\b)?/g,(word,base)=>aliases.get(base)??word)
+}
+export function monthsIn(text){
+  const words=normalizeMonths(text).match(/[a-z]+/g)||[]
+  return [...new Set(words.filter(word=>aliases.has(word)))]
+}
 const excluded=' This excludes taxes and fixed fees.'
 const metricNames={usage:'Electricity use',solar:'Solar generation',cost:'Grid energy charge',saved:'Solar savings',peak:'Peak demand',grid:'Grid imports'}
 export function meterAnswer(question,previous,docs){
   if(!docs.some(d=>d.id==='meters'))return null
-  const q=question.toLowerCase().replace(/[’']/g,'').replace(/^may (i|we) /,'')
+  const q=normalizeMonths(question).replace(/[’']/g,'')
   if(/\bkw\b.*\bkwh\b|\bkwh\b.*\bkw\b|\b(define|meaning|definition|stands? for)\b/.test(q))return null
-  const specified=[...new Set((q.match(/[a-z]+/g)||[]).map(monthOf).filter(i=>i>=0))].sort((a,b)=>a-b)
+  const requested=monthsIn(q)
+  const specified=months.flatMap((m,i)=>requested.includes(m.toLowerCase())?[i]:[])
   const follow=specified.length===1&&/^(and |what about |how about |in |what was it in |what about in )/.test(q)
   let metric=identify(q)||(follow&&identify((previous||'').toLowerCase()))
   const compare=/\b(compare|comparison|versus|vs|difference|changed?|trend[s]?|monthly|month by month|last six months|all months|highest|lowest|average|which month|most|least)\b/.test(q)||specified.length>1

@@ -16,7 +16,7 @@ The app includes six sample documents about a fictional office campus. Users can
 
 Gridwise splits uploaded documents by paragraph, using 90-word windows with a 15-word overlap for longer passages. BM25 ranks keyword matches. In Qwen mode, the app also compares 384-dimensional MiniLM embeddings using cosine similarity. It combines the scores with 48% weight on keyword relevance and 52% on vector similarity.
 
-Up to three matching passages go to Qwen2.5 0.5B Instruct. When evidence is weak, Gridwise reports that it could not find enough information. If generation fails or the answer introduces unsupported numbers, the app displays the source text. Citations let readers check the original wording, units and dates.
+Up to three matching passages go to Qwen2.5 0.5B Instruct. If a question names a month, the retrieved passages must cover that month. Gridwise checks generated numbers against the source text, including month and unit when present. These checks are heuristic. If generation or validation fails, the app displays the source text. Built-in meter calculations run separately in JavaScript.
 
 ## Run locally
 
